@@ -15,6 +15,7 @@
  *  - Shared code generated server-side on create; unique codes batch-queued
  */
 require_once __DIR__ . '/../includes/config.php';
+require_once __DIR__ . '/../includes/csrf-field-fallback.php';
 require_once __DIR__ . '/../includes/entitlement-helpers.php';
 requireLogin();
 

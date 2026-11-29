@@ -4,6 +4,7 @@
  * URL: /offer/{slug}  (via .htaccess rewrite)
  */
 require_once __DIR__ . '/includes/config.php';
+require_once __DIR__ . '/includes/csrf-field-fallback.php';
 require_once __DIR__ . '/includes/notify.php';
 
 $isFr = lang() === 'fr';

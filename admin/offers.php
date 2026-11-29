@@ -4,6 +4,7 @@
  * v2: adds scheduled, paused, archived, suspended_admin statuses and actions
  */
 require_once __DIR__ . '/../includes/config.php';
+require_once __DIR__ . '/../includes/csrf-field-fallback.php';
 require_once __DIR__ . '/../includes/ops-admin-helpers.php';
 require_once __DIR__ . '/../includes/notify.php';
 requireAnyAdmin();

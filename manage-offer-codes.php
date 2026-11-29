@@ -5,6 +5,7 @@
  * Lets them: view claimed codes per offer, validate a code, mark it redeemed.
  */
 require_once __DIR__ . '/includes/config.php';
+require_once __DIR__ . '/includes/csrf-field-fallback.php';
 require_once __DIR__ . '/includes/notify.php';
 
 // ── Auth ──────────────────────────────────────────────────────────────────

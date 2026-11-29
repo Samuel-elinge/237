@@ -8,6 +8,7 @@
  * URL: /marketplace-approve?ref=MPO-XXXXX
  */
 require_once __DIR__ . '/includes/config.php';
+require_once __DIR__ . '/includes/csrf-field-fallback.php';
 
 $user = currentUser();
 if (!$user) {
