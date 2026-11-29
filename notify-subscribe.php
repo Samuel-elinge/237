@@ -5,6 +5,14 @@
  * Spec: v1.0 — 21 Oct 2026
  */
 require_once __DIR__ . '/includes/config.php';
+
+// Fallback: csrfField() normally comes from config.php / partner-helpers.php; define it here
+// so the homepage and newsletter form can never fatal if it is missing.
+if (!function_exists('csrfField')) {
+    function csrfField(): string {
+        return '<input type="hidden" name="csrf" value="' . htmlspecialchars((string)csrf(), ENT_QUOTES, 'UTF-8') . '">';
+    }
+}
 require_once __DIR__ . '/includes/notify-helpers.php';
 
 $lang    = in_array($_GET['lang'] ?? '', ['en','fr']) ? ($_GET['lang']) : 'en';

@@ -6,6 +6,14 @@
  */
 require_once __DIR__ . '/includes/config.php';
 
+// Fallback: csrfField() normally comes from config.php / partner-helpers.php; define it here
+// so the homepage and newsletter form can never fatal if it is missing.
+if (!function_exists('csrfField')) {
+    function csrfField(): string {
+        return '<input type="hidden" name="csrf" value="' . htmlspecialchars((string)csrf(), ENT_QUOTES, 'UTF-8') . '">';
+    }
+}
+
 $isFr = lang() === 'fr';
 
 // ── Data queries ──────────────────────────────────────────────────────────────
@@ -46,6 +54,7 @@ $featured = db()->query("
 // Bookable businesses (booking_enabled = 1, approved)
 $bookables = [];
 try {
+    $__featIds = implode(',', array_map('intval', array_column($featured, 'id')) ?: [0]);
     $bookables = db()->query("
         SELECT l.*, c.name_en AS cat_en, c.name_fr AS cat_fr, c.icon AS cat_icon,
                loc.name_en AS loc_en,
@@ -55,7 +64,7 @@ try {
         JOIN categories c   ON c.id  = l.category_id
         JOIN locations  loc ON loc.id = l.location_id
         WHERE l.status = 'approved' AND l.booking_enabled = 1
-          AND l.id NOT IN (<?= implode(',', array_map('intval', array_column($featured, 'id')) ?: [0]) ?>)
+          AND l.id NOT IN ($__featIds)
         ORDER BY l.views DESC
         LIMIT 6
     ")->fetchAll();
