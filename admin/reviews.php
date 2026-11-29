@@ -159,9 +159,7 @@ adminNav('reviews'); adminNavAssets();
 </div></div>
 <section class="page-section"><div class="container">
 
-<?php $msg = flash(); if ($msg): ?>
-<div class="alert alert-<?= $msg['type'] ?>" style="margin-bottom:1rem;"><?= e($msg['text']) ?></div>
-<?php endif; ?>
+<?php /* success/error flash messages are already shown by header.php */ ?>
 
 <!-- Summary bar -->
 <div style="display:flex;gap:0.75rem;flex-wrap:wrap;margin-bottom:1.5rem;">
