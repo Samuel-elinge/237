@@ -359,7 +359,7 @@ require_once __DIR__ . '/includes/header.php';
         <?php endif; ?>
 
         <!-- Reviews -->
-        <div class="listing-widget">
+        <div class="listing-widget" id="reviews">
           <h4><?= t('Reviews','Avis') ?> (<?= count($reviews) ?>)</h4>
           <?php if ($reviews): ?>
             <?php foreach ($reviews as $r): ?>
@@ -427,8 +427,14 @@ require_once __DIR__ . '/includes/header.php';
           <?php else: ?>
             <p style="color:var(--muted);font-size:0.875rem;"><?= t('No reviews yet. Be the first!','Pas encore d\'avis. Soyez le premier !') ?></p>
           <?php endif; ?>
-          <?php if (isLoggedIn()): ?>
-            <form action="<?= SITE_URL ?>/submit-review.php" method="POST" style="margin-top:1.5rem;">
+          <?php $__rvBack = '/listing/' . $l['slug'] . '#review-form'; ?>
+          <?php if (isLoggedIn() && empty(currentUser()['verified'])): ?>
+            <div id="review-form" style="margin-top:1.5rem;background:rgba(240,165,0,.08);border:1px solid rgba(240,165,0,.35);border-radius:10px;padding:1rem;font-size:.85rem;line-height:1.6;">
+              📧 <?= t('Verify your email to leave a review.','Vérifiez votre email pour laisser un avis.') ?>
+              <a href="<?= SITE_URL ?>/resend-verify.php?next=<?= urlencode($__rvBack) ?>" style="color:var(--green);font-weight:600;"><?= t('Resend verification link →','Renvoyer le lien →') ?></a>
+            </div>
+          <?php elseif (isLoggedIn()): ?>
+            <form id="review-form" action="<?= SITE_URL ?>/submit-review.php" method="POST" style="margin-top:1.5rem;scroll-margin-top:90px;">
               <input type="hidden" name="csrf" value="<?= csrf() ?>">
               <input type="hidden" name="listing_id" value="<?= $l['id'] ?>">
               <div class="form-group">

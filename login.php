@@ -10,13 +10,14 @@ if (isLoggedIn()) {
     else                                                redirect(SITE_URL . '/dashboard.php');
 }
 
+require_once __DIR__ . '/includes/return-url.php';
 $mode   = $_GET['mode'] ?? 'login';
 $errors = [];
-$next = $_GET['next'] ?? '';
-// Open redirect protection — only allow redirects within this site
-if (!$next || !str_starts_with($next, SITE_URL)) {
-    $next = SITE_URL . '/dashboard';
-}
+// Open redirect protection — only same-site URLs (relative paths are accepted)
+$next = safeReturnUrl($_GET['next'] ?? ($_POST['next'] ?? ''), SITE_URL . '/dashboard');
+$hasReturn = ($next !== SITE_URL . '/dashboard');
+$bizName = trim((string)($_GET['biz'] ?? ($_POST['biz'] ?? '')));
+$reason  = ($_GET['reason'] ?? ($_POST['reason'] ?? '')) === 'review' ? 'review' : '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrf();
@@ -165,7 +166,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 redirect($next ?: SITE_URL . '/dashboard');
             } else {
                 // Send verification email
-                $verifyUrl = SITE_URL . '/verify.php?token=' . $token;
+                $verifyUrl = SITE_URL . '/verify.php?token=' . $token
+                           . ($hasReturn ? '&next=' . urlencode($next) : '');
+                $pendingQs = '&verified=pending&email=' . urlencode($email)
+                           . ($hasReturn ? '&next=' . urlencode($next) : '')
+                           . ($bizName !== '' ? '&biz=' . urlencode($bizName) : '')
+                           . ($reason ? '&reason=review' : '');
                 $mailSent = false;
                 try {
                     sendMail($email,
@@ -184,14 +190,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($mailSent) {
                     flash('success', t('Account created! Please check your email to verify your account before logging in.',
                                        'Compte créé ! Vérifiez votre email pour activer votre compte avant de vous connecter.'));
-                    redirect(SITE_URL . '/login.php?mode=login&verified=pending');
+                    redirect(SITE_URL . '/login.php?mode=login' . $pendingQs);
                 } else {
                     // Mail failed — show verify URL directly so user is not locked out
                     flash('warning', t(
                         'Account created but we could not send the verification email. <a href="' . htmlspecialchars($verifyUrl) . '">Click here to verify your account directly</a>, or use the resend link on the login page.',
                         'Compte créé mais l\'email de vérification n\'a pas pu être envoyé. <a href="' . htmlspecialchars($verifyUrl) . '">Cliquez ici pour vérifier directement</a>, ou utilisez le lien de renvoi sur la page de connexion.'
                     ));
-                    redirect(SITE_URL . '/login.php?mode=login&verified=pending');
+                    redirect(SITE_URL . '/login.php?mode=login' . $pendingQs);
                 }
             }
         }
@@ -268,9 +274,14 @@ body { margin:0; }
     </div>
 
     <?php if (isset($_GET['verified']) && $_GET['verified'] === 'pending'): ?>
-      <div class="flash flash-success" style="margin-bottom:1rem;">
-        📧 <?= t('Check your email and click the verification link to activate your account.',
-                  'Vérifiez votre email et cliquez sur le lien de vérification pour activer votre compte.') ?>
+      <div class="flash flash-success" style="margin-bottom:1rem;line-height:1.6;">
+        <strong>📧 <?= t('Step 2 of 3 — verify your email','Étape 2 sur 3 — vérifiez votre email') ?></strong><br>
+        <?= t('We sent a verification link' . (!empty($_GET['email']) ? ' to <strong>' . e($_GET['email']) . '</strong>' : '') . '. Click it to activate your account'
+              . ($bizName !== '' ? ' — you will then be taken straight back to <strong>' . e($bizName) . '</strong> to leave your review.' : '.'),
+              'Nous avons envoyé un lien de vérification' . (!empty($_GET['email']) ? ' à <strong>' . e($_GET['email']) . '</strong>' : '') . '. Cliquez dessus pour activer votre compte'
+              . ($bizName !== '' ? ' — vous reviendrez ensuite directement sur <strong>' . e($bizName) . '</strong> pour laisser votre avis.' : '.')) ?>
+        <br><small><?= t("Didn't get it? Check spam, or",'Rien reçu ? Vérifiez vos spams, ou') ?>
+          <a href="<?= SITE_URL ?>/resend-verify.php<?= $hasReturn ? '?next=' . urlencode($next) : '' ?>" style="color:var(--green);"><?= t('resend the link','renvoyer le lien') ?></a>.</small>
       </div>
     <?php endif; ?>
     <?php if (isset($_GET['pending_verify'])): ?>
@@ -288,11 +299,11 @@ body { margin:0; }
 
     <!-- TABS -->
     <div style="display:flex;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:4px;margin-bottom:1.5rem;">
-      <a href="?mode=login&next=<?= urlencode($next) ?>"
+      <a href="?mode=login&next=<?= urlencode($next) ?>&biz=<?= urlencode($bizName) ?><?= $reason ? '&reason=review' : '' ?>"
          style="flex:1;text-align:center;padding:0.6rem;border-radius:6px;font-size:0.875rem;font-weight:500;transition:all 0.2s;text-decoration:none;<?= $mode==='login' ? 'background:var(--green);color:#fff;' : 'color:var(--muted);' ?>">
         <?= t('Sign In','Connexion') ?>
       </a>
-      <a href="?mode=register"
+      <a href="?mode=register&next=<?= urlencode($next) ?>&biz=<?= urlencode($bizName) ?><?= $reason ? '&reason=review' : '' ?>"
          style="flex:1;text-align:center;padding:0.6rem;border-radius:6px;font-size:0.875rem;font-weight:500;transition:all 0.2s;text-decoration:none;<?= $mode==='register' ? 'background:var(--green);color:#fff;' : 'color:var(--muted);' ?>">
         <?= t('Register','S\'inscrire') ?>
       </a>
@@ -314,6 +325,8 @@ body { margin:0; }
         <input type="hidden" name="csrf" value="<?= csrf() ?>">
         <input type="hidden" name="mode" value="<?= e($mode) ?>">
         <input type="hidden" name="next" value="<?= e($next) ?>">
+        <input type="hidden" name="biz" value="<?= e($bizName) ?>">
+        <input type="hidden" name="reason" value="<?= e($reason) ?>">
 
         <!-- HONEYPOT -->
         <div style="position:absolute;left:-9999px;opacity:0;height:0;overflow:hidden;" aria-hidden="true">
@@ -321,10 +334,10 @@ body { margin:0; }
         </div>
 
         <?php if ($mode === 'register'): ?>
-          <?php if (isset($_GET['reason']) && $_GET['reason'] === 'review'): ?>
+          <?php if ($reason === 'review'): ?>
           <div style="background:linear-gradient(135deg,#08472F,#0d6b47);color:#fff;border-radius:10px;padding:.75rem 1rem;margin-bottom:1rem;font-size:.82rem;line-height:1.5;">
-            ⭐ <?= t('Create a free account to review <strong>' . e($_GET['biz'] ?? 'this business') . '</strong>',
-                      'Créez un compte gratuit pour évaluer <strong>' . e($_GET['biz'] ?? 'cette entreprise') . '</strong>') ?>
+            ⭐ <?= t('Create a free account to review <strong>' . e($bizName ?: 'this business') . '</strong><br><span style="opacity:.85">1. Create account &rarr; 2. Verify your email &rarr; 3. Write your review</span>',
+                      'Créez un compte gratuit pour évaluer <strong>' . e($bizName ?: 'cette entreprise') . '</strong><br><span style="opacity:.85">1. Créer le compte &rarr; 2. Vérifier l\'email &rarr; 3. Écrire votre avis</span>') ?>
           </div>
           <?php endif; ?>
           <div class="form-group">
@@ -387,10 +400,10 @@ body { margin:0; }
     <p style="text-align:center;margin-top:1rem;font-size:0.83rem;color:var(--muted);">
       <?php if ($mode === 'login'): ?>
         <?= t("Don't have an account?",'Pas encore de compte ?') ?>
-        <a href="?mode=register"><?= t('Register free','Inscrivez-vous gratuitement') ?></a>
+        <a href="?mode=register&next=<?= urlencode($next) ?>&biz=<?= urlencode($bizName) ?><?= $reason ? '&reason=review' : '' ?>"><?= t('Register free','Inscrivez-vous gratuitement') ?></a>
       <?php else: ?>
         <?= t('Already have an account?','Vous avez déjà un compte ?') ?>
-        <a href="?mode=login"><?= t('Sign in','Connexion') ?></a>
+        <a href="?mode=login&next=<?= urlencode($next) ?>&biz=<?= urlencode($bizName) ?><?= $reason ? '&reason=review' : '' ?>"><?= t('Sign in','Connexion') ?></a>
       <?php endif; ?>
     </p>
 

@@ -1,8 +1,10 @@
 <?php
 require_once __DIR__ . '/includes/config.php';
 
+require_once __DIR__ . '/includes/return-url.php';
 $errors = [];
 $sent   = false;
+$returnTo = safeReturnUrl($_GET['next'] ?? ($_POST['next'] ?? ''), '');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrf();
@@ -24,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } catch (Exception $e) {
                 db()->prepare("UPDATE users SET verify_token=? WHERE id=?")->execute([$token, $user['id']]);
             }
-            $verifyUrl = SITE_URL . '/verify.php?token=' . $token;
+            $verifyUrl = SITE_URL . '/verify.php?token=' . $token . ($returnTo ? '&next=' . urlencode($returnTo) : '');
             try {
                 sendMail($email,
                     t('Verify your 237Biz account','Vérifiez votre compte 237Biz'),
@@ -62,6 +64,7 @@ require_once __DIR__ . '/includes/header.php';
     <div class="form-card">
       <form method="POST">
         <input type="hidden" name="csrf" value="<?= csrf() ?>">
+        <input type="hidden" name="next" value="<?= e($returnTo) ?>">
         <div style="position:absolute;left:-9999px;opacity:0;height:0;" aria-hidden="true">
           <input type="text" name="website_url" tabindex="-1" autocomplete="off" value="">
         </div>

@@ -11,10 +11,19 @@ $rating    = (int)($_POST['rating'] ?? 0);
 $comment   = trim($_POST['comment'] ?? '');
 $u         = currentUser();
 
+// Where to send the user back to (the business page)
+$backSlug = '';
+if ($listingId) {
+    $bs = db()->prepare("SELECT slug FROM listings WHERE id = ?");
+    $bs->execute([$listingId]);
+    $backSlug = (string)($bs->fetchColumn() ?: '');
+}
+$backUrl = $backSlug ? SITE_URL . '/listing/' . $backSlug . '#review-form' : SITE_URL . '/listings.php';
+
 // Reviews require a verified account
 if (empty($u['verified'])) {
     flash('warning', t('Please verify your email before submitting a review.','Veuillez vérifier votre email avant de soumettre un avis.'));
-    redirect(SITE_URL . '/resend-verify.php');
+    redirect(SITE_URL . '/resend-verify.php?next=' . urlencode($backUrl));
     exit;
 }
 
@@ -61,7 +70,4 @@ if ($listingId && $rating >= 1 && $rating <= 5) {
 }
 
 // Redirect back to listing
-$st = db()->prepare("SELECT slug FROM listings WHERE id = ?");
-$st->execute([$listingId]);
-$row = $st->fetch();
-redirect($row ? SITE_URL . '/listing.php?slug=' . $row['slug'] : SITE_URL . '/listings.php');
+redirect($backSlug ? SITE_URL . '/listing/' . $backSlug . '#reviews' : SITE_URL . '/listings.php');
