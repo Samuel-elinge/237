@@ -38,7 +38,7 @@ if ($listingId && $rating >= 1 && $rating <= 5) {
 // Redirect back to listing
 // Send the user back to the business page FIRST, then do slow work (emails) afterwards,
 // so a slow/failing SMTP server can never leave the user on a blank/hanging page.
-$dest = $backSlug ? SITE_URL . '/listing/' . $backSlug . '#reviews' : SITE_URL . '/listings.php';
+$dest = $backSlug ? SITE_URL . '/listing/' . $backSlug : SITE_URL . '/listings.php';
 @ignore_user_abort(true);
 @set_time_limit(60);
 while (ob_get_level() > 0) { @ob_end_clean(); }
