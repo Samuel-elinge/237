@@ -5,10 +5,11 @@
  */
 
 require_once __DIR__ . '/includes/config.php';
+require_once __DIR__ . '/includes/flash-any.php';
 requireLogin();
 
 $u   = currentUser();
-$msg = flash();
+$msg = flashAny();
 
 // ── Select which listing to manage ───────────────────────────────────────────
 $myListings = [];

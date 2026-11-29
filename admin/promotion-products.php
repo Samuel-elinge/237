@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/config.php';
+require_once __DIR__ . '/../includes/flash-any.php';
 requireAdmin();
 
 $action = $_POST['action'] ?? '';
@@ -131,7 +132,7 @@ require_once __DIR__ . '/../includes/header.php';
 <section class="page-section">
 <div class="container">
 
-<?php if ($flash = flash()): ?>
+<?php if ($flash = flashAny()): ?>
   <div class="alert alert-<?= $flash['type'] ?>" style="margin-bottom:1.5rem;"><?= e($flash['msg']) ?></div>
 <?php endif; ?>
 

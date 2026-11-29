@@ -4,6 +4,7 @@
  * URL: /admin/events
  */
 require_once __DIR__ . '/../includes/config.php';
+require_once __DIR__ . '/../includes/flash-any.php';
 require_once __DIR__ . '/../includes/ops-admin-helpers.php';
 requireAnyAdmin();
 $isFr = lang() === 'fr';
@@ -102,7 +103,7 @@ try {
     $events = $st->fetchAll();
 } catch (Exception $e) { $events = []; }
 
-$flash = flash();
+$flash = flashAny();
 $pageTitle = t('Events Moderation','Modération des Événements') . ' — Admin';
 require_once __DIR__ . '/../includes/header.php';
 

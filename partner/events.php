@@ -4,6 +4,7 @@
  * URL: /partner/events
  */
 require_once __DIR__ . '/../includes/config.php';
+require_once __DIR__ . '/../includes/flash-any.php';
 require_once __DIR__ . '/../includes/entitlement-helpers.php';
 requireLogin();
 $isFr = lang() === 'fr';
@@ -219,7 +220,7 @@ try {
     $locsList = $locsQ->fetchAll();
 } catch (Exception $e) { $locsList = []; }
 
-$flash = flash();
+$flash = flashAny();
 $pageTitle = t('My Events','Mes Événements') . ' — 237Biz Partner';
 require_once __DIR__ . '/../includes/header.php';
 
