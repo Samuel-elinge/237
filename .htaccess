@@ -106,6 +106,8 @@ RewriteRule ^analytics/?$               analytics.php                [L,QSA]
 RewriteRule ^marketing-performance/?$  marketing-performance.php   [L,QSA]
 RewriteRule ^social-accounts/?$       social-accounts.php         [L,QSA]
 RewriteRule ^social-performance/?$    social-performance.php      [L,QSA]
+RewriteRule ^website-analytics/?$      website-analytics.php       [L,QSA]
+RewriteRule ^website-performance/?$    website-performance.php     [L,QSA]
 RewriteRule ^manage-announcements/?$    manage-announcements.php     [L,QSA]
 
 # Help / Knowledge base

@@ -8,3 +8,5 @@ define('META_APP_ID', '');             // Meta for Developers app (Facebook Logi
 define('META_APP_SECRET', '');
 define('TIKTOK_CLIENT_KEY', '');       // TikTok for Developers app (Login Kit + Display API)
 define('TIKTOK_CLIENT_SECRET', '');
+define('GOOGLE_CLIENT_ID', '');         // Google Cloud OAuth client (Web) — Google Analytics 4 + Search Console (Phase 5)
+define('GOOGLE_CLIENT_SECRET', '');    // Redirect URI to register with Google:  https://237biz.net/web-oauth.php
