@@ -257,6 +257,7 @@ RewriteRule ^reviews/?$       reviews.php     [L,QSA]
 
 RewriteRule ^locations/?$      locations.php   [L,QSA]
 RewriteRule ^privacy-policy/?$  privacy-policy.php  [L,QSA]
+RewriteRule ^data-deletion/?$   data-deletion.php  [L,QSA]
 RewriteRule ^terms/?$           terms.php           [L,QSA]
 RewriteRule ^contact/?$         contact.php         [L,QSA]
 RewriteRule ^websites/?$        websites.php        [L,QSA]
