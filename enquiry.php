@@ -55,6 +55,10 @@ try {
         VALUES (?,?,?,?,?,'new')
     ")->execute([$listingId, $senderName, $senderEmail, $senderPhone ?: null, $message]);
     $enquiryId = (int)db()->lastInsertId();
+    // Phase 2: tie the enquiry to the visitor's analytics session (campaign attribution)
+    if ($enquiryId && is_file(__DIR__ . '/includes/analytics.php')) {
+        try { require_once __DIR__ . '/includes/analytics.php'; analyticsMirror('enq:' . $enquiryId, (int)$listingId, 'enquiry_submit'); } catch (Throwable $e) {}
+    }
     // Set auto-ref ENQ-YYYYMM-XXXX
     if ($enquiryId) {
         db()->prepare("UPDATE listing_enquiries SET ref=? WHERE id=? AND ref IS NULL")

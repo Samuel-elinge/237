@@ -82,6 +82,20 @@ try {
         ")->execute([$entityType, $entityId, $pageContext ?: null, $visitorHash]);
     }
 
+    // Phase 2: mirror clicks into the analytics store with the visitor's session so campaign attribution can see them
+    if ($isClick && is_file(__DIR__ . '/../includes/analytics.php')) {
+        try {
+            require_once __DIR__ . '/../includes/analytics.php';
+            $miId = (int)db()->lastInsertId();
+            $map  = analyticsMapImpression($entityType, $subtypeVal, $pageContext);
+            if ($miId && $map && $map[0] !== 'listing_view' && analyticsTableExists('analytics_events')) {
+                $bizId = $entityType === 'listing' ? $entityId : 0;
+                if ($entityType === 'offer') { $o = db()->prepare("SELECT listing_id FROM offers WHERE id=?"); $o->execute([$entityId]); $bizId = (int)$o->fetchColumn(); }
+                analyticsMirror('mi:' . $miId, $bizId, $map[0], ['source' => $map[1], 'medium' => $map[2], 'entity_type' => $entityType, 'entity_id' => $entityId]);
+            }
+        } catch (Throwable $e) { /* tracking must never break the response */ }
+    }
+
     // Bump cached view counter on listings (views only, not clicks)
     if ($entityType === 'listing' && !$isClick) {
         db()->prepare("UPDATE listings SET views = views + 1 WHERE id = ?")

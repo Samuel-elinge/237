@@ -123,6 +123,8 @@ function analyticsLogFailure(string $reason, array $in = []): void {
  * Record one event.
  * $event: event_type, business_id, campaign_id?, source?, medium?, campaign?, referrer?, page?, entity_type?, entity_id?, meta?
  * $opts : 'trusted' => true skips the browser-origin checks (server-side calls)
+ *         'legacy_ref' => idempotency key (mirrors a row already stored in a legacy table; implies no_dedup)
+ *         'no_dedup' => true skips duplicate suppression
  * Returns ['ok'=>bool, 'status'=>'stored|deduped|skipped|rejected', 'error'=>?string]
  */
 function analyticsTrack(array $event, array $opts = []): array {
@@ -156,7 +158,8 @@ function analyticsTrack(array $event, array $opts = []): array {
         $entityType = analyticsCleanTag($event['entity_type'] ?? null, 30);
         $entityId   = isset($event['entity_id']) ? (int)$event['entity_id'] : null;
         $dedup      = (int)$types[$type]['dedup'];
-        if ($dedup > 0) {
+        $legacyRef  = !empty($opts['legacy_ref']) ? substr((string)$opts['legacy_ref'], 0, 40) : null;
+        if ($dedup > 0 && !$legacyRef && empty($opts['no_dedup'])) {
             $d = db()->prepare("SELECT 1 FROM analytics_events
                                 WHERE session_hash=? AND business_id=? AND event_type=? AND (entity_id <=> ?)
                                   AND created_at >= DATE_SUB(NOW(), INTERVAL {$dedup} MINUTE) LIMIT 1");
@@ -171,16 +174,17 @@ function analyticsTrack(array $event, array $opts = []): array {
         $referrer = analyticsCleanPath($event['referrer'] ?? ($_SERVER['HTTP_REFERER'] ?? null));
         $landing  = analyticsCleanPath($event['page'] ?? null);
 
-        db()->prepare("INSERT INTO analytics_events
+        $ins = db()->prepare("INSERT IGNORE INTO analytics_events
             (business_id, campaign_id, event_type, source, medium, campaign, referrer, landing_page, session_hash, device,
-             entity_type, entity_id, metadata, created_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,NOW())")
-          ->execute([
+             entity_type, entity_id, metadata, legacy_ref, created_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW())");
+        $ins->execute([
               $bid,
               !empty($event['campaign_id']) ? (int)$event['campaign_id'] : null,
               $type, $source, $medium, $campaign, $referrer, $landing, $session, $device,
-              $entityType, $entityId ?: null, analyticsScrubMeta($event['meta'] ?? null),
+              $entityType, $entityId ?: null, analyticsScrubMeta($event['meta'] ?? null), $legacyRef,
           ]);
+        if ($ins->rowCount() === 0) return ['ok' => true, 'status' => 'deduped'];
 
         // Session bookkeeping (first-touch attribution)
         db()->prepare("INSERT INTO analytics_sessions (session_hash, first_seen, last_seen, device, first_source, first_medium, first_campaign, event_count)
@@ -200,23 +204,57 @@ function analyticsRequestAttribution(): array {
     $src = analyticsCleanTag($_GET['utm_source'] ?? ($_GET['src'] ?? ($_GET['ref'] ?? null)));
     $med = analyticsCleanTag($_GET['utm_medium'] ?? null);
     $cmp = analyticsCleanTag($_GET['utm_campaign'] ?? ($_GET['campaign'] ?? null), 100);
-    $cid = isset($_GET['cid']) ? (int)$_GET['cid'] : (isset($_GET['campaign_id']) ? (int)$_GET['campaign_id'] : 0);
+    $cid = analyticsCleanTag($_GET['cid'] ?? null, 20);          // internal campaign code (CMP-XXXXXXXX)
     $isQr = ($src === 'qr') || ($med === 'qr') || (($_GET['qr'] ?? '') === '1');
-    return ['source' => $src, 'medium' => $med, 'campaign' => $cmp, 'campaign_id' => $cid ?: null, 'qr' => $isQr,
+    return ['source' => $src, 'medium' => $med, 'campaign' => $cmp, 'cid' => $cid, 'campaign_id' => null, 'qr' => $isQr,
+            'content' => analyticsCleanTag($_GET['utm_content'] ?? null, 100), 'term' => analyticsCleanTag($_GET['utm_term'] ?? null, 100),
             'has' => (bool)($src || $med || $cmp || $cid || $isQr)];
 }
 
-/** Server-side hook for the listing page: records qr_scan / campaign_visit when the URL carries attribution. */
+/**
+ * Server-side hook for the listing page: records qr_scan / campaign_visit when the URL carries attribution.
+ * A campaign is attached only when its internal code (cid) — or, failing that, its UTM campaign + source —
+ * matches an existing, live campaign for THIS business; anything else is stored as plain UTM traffic.
+ */
 function analyticsTrackListingVisit(int $listingId, string $path): void {
     try {
         $a = analyticsRequestAttribution();
         if (!$a['has']) return;
+        $campaignId = null;
+        $mcFile = __DIR__ . '/marketing-campaigns.php';
+        if (is_file($mcFile)) {
+            require_once $mcFile;
+            if (function_exists('mcResolveVisit')) {
+                $c = mcResolveVisit($listingId, $a);
+                if ($c) {
+                    $campaignId = (int)$c['id'];
+                    $a['source'] = $c['utm_source']; $a['medium'] = $a['qr'] ? 'qr' : $c['utm_medium']; $a['campaign'] = $c['utm_campaign'];
+                }
+            }
+        }
         $base = ['business_id' => $listingId, 'source' => $a['source'], 'medium' => $a['medium'],
-                 'campaign' => $a['campaign'], 'campaign_id' => $a['campaign_id'], 'page' => $path,
-                 'entity_type' => 'listing', 'entity_id' => $listingId];
-        if ($a['qr']) analyticsTrack($base + ['event_type' => 'qr_scan'], ['trusted' => true]);
-        if ($a['source'] || $a['campaign'] || $a['campaign_id']) analyticsTrack($base + ['event_type' => 'campaign_visit'], ['trusted' => true]);
+                 'campaign' => $a['campaign'], 'campaign_id' => $campaignId, 'page' => $path,
+                 'entity_type' => 'listing', 'entity_id' => $listingId,
+                 'meta' => array_filter(['content' => $a['content'], 'term' => $a['term']])];
+        if ($a['qr']) {
+            analyticsTrack($base + ['event_type' => 'qr_scan'], ['trusted' => true]);
+        } elseif ($a['source'] || $a['campaign'] || $campaignId) {
+            analyticsTrack($base + ['event_type' => 'campaign_visit'], ['trusted' => true]);
+        }
     } catch (Throwable $e) { /* never break the page */ }
+}
+
+/**
+ * Mirror a row that a legacy table has just stored (click, enquiry, booking) into analytics_events with the
+ * visitor's analytics session, so campaign attribution can see it. The legacy sync later skips it (legacy_ref).
+ */
+function analyticsMirror(string $legacyRef, int $businessId, string $type, array $extra = []): void {
+    try {
+        if ($businessId <= 0) return;
+        analyticsTrack($extra + ['event_type' => $type, 'business_id' => $businessId, 'source' => 'site', 'medium' => 'organic',
+                                 'entity_type' => 'listing', 'entity_id' => $businessId],
+                       ['trusted' => true, 'legacy_ref' => $legacyRef]);
+    } catch (Throwable $e) { /* never break the request */ }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

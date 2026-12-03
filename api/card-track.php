@@ -64,6 +64,18 @@ try {
         VALUES ('listing', ?, ?, ?, ?, NOW())
     ")->execute([$listingId, 'card_' . $source, $visitorHash, 'card_' . $eventType]);
 
+    // Phase 2: mirror card interactions with the visitor's analytics session
+    if (!$isView && is_file(__DIR__ . '/../includes/analytics.php')) {
+        try {
+            require_once __DIR__ . '/../includes/analytics.php';
+            $miId = (int)db()->lastInsertId();
+            $map  = analyticsMapImpression('listing', 'card_' . $eventType, 'card_' . $source);
+            if ($miId && $map && $map[0] !== 'listing_view' && analyticsTableExists('analytics_events')) {
+                analyticsMirror('mi:' . $miId, $listingId, $map[0], ['source' => $map[1], 'medium' => $map[2]]);
+            }
+        } catch (Throwable $e) {}
+    }
+
     // Bump cached views counter on card_view
     if ($isView) {
         db()->prepare("UPDATE listings SET views = views + 1 WHERE id = ?")

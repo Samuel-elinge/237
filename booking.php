@@ -228,6 +228,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $newBookingId = (int)db()->lastInsertId();
         }
 
+        // Phase 2: tie the booking to the visitor's analytics session (campaign attribution)
+        if ($newBookingId && is_file(__DIR__ . '/includes/analytics.php')) {
+            try { require_once __DIR__ . '/includes/analytics.php'; analyticsMirror('bk:' . $newBookingId, (int)$listing['id'], 'booking_request'); } catch (Throwable $e) {}
+        }
+
         // ── Email to business (via Resend) ────────────────────────────
         if ($listing['email']) {
             $bSub  = "New " . ucfirst($bType) . " [{$ref}] — {$listing['title']}";

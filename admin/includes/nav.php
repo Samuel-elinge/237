@@ -68,6 +68,7 @@ function adminNav(string $activePage = ''): void {
         ['System', '&#x2699;', [
             ['Dashboard',   '&#x1F4CA;', $base . '/admin/dashboard.php',                ['dashboard']],
             ['SEO Content', '&#x1F4DD;', $base . '/admin/seo-content.php',              ['seo-content']],
+            ['Marketing Campaigns','&#x1F4E3;', $base . '/admin/campaigns.php',         ['campaigns','campaign-edit']],
             ['Event Tracking','&#x1F4C8;', $base . '/admin/analytics-events.php',       ['analytics-events']],
             ['Health Check','&#x1FA7A;', $base . '/admin/health-check-overview.php',    ['health-check-overview','health-check-questions','health-check-staff']],
             ['BHC Overview','&#x1FA7A;', $base . '/admin/bhc-overview',                 ['bhc-overview']],

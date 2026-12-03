@@ -55,6 +55,7 @@ RewriteRule ^vcard/([a-z0-9-]+)/?$     vcard.php?slug=$1            [L,QSA]
 
 # Listings
 RewriteRule ^listing/([a-z0-9-]+)/?$   listing.php?slug=$1          [L,QSA]
+RewriteRule ^business/([a-z0-9-]+)/?$  listing.php?slug=$1          [L,QSA]
 RewriteRule ^r/([a-zA-Z0-9_-]+)/?$   ref.php?code=$1          [L,QSA]
 RewriteRule ^listings/?$                listings.php                 [L,QSA]
 RewriteRule ^category/([a-z0-9-]+)/?$  listings.php?category=$1     [L,QSA]
@@ -82,6 +83,7 @@ RewriteRule ^api/track/?$               api/track.php                [L,QSA]
 RewriteRule ^api/card-track/?$          api/card-track.php           [L,QSA]
 RewriteRule ^api/analytics/events/?$    api/analytics-events.php     [L,QSA]
 RewriteRule ^api/analytics/summary/?$   api/analytics-summary.php    [L,QSA]
+RewriteRule ^api/campaigns/report/?$ api/campaign-report.php [L,QSA]
 
 # Tracking link redirects
 RewriteRule ^go/([A-Z0-9]+)/?$          go/index.php?ref=$1          [L,QSA]
