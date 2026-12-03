@@ -188,6 +188,8 @@ require_once __DIR__ . '/includes/header.php';
           <a href="<?= SITE_URL ?>/social-accounts?listing_id=<?= $firstApprovedId ?>">🔗 <?= t('Social Accounts','Comptes sociaux') ?></a>
           <a href="<?= SITE_URL ?>/website-performance?listing_id=<?= $firstApprovedId ?>">🌐 <?= t('Website Performance','Performance du site') ?></a>
           <a href="<?= SITE_URL ?>/website-analytics?listing_id=<?= $firstApprovedId ?>">🔌 <?= t('Website Analytics','Analytique du site') ?></a>
+          <a href="<?= SITE_URL ?>/leads?listing_id=<?= $firstApprovedId ?>">🤝 <?= t('Leads & Sales','Prospects & Ventes') ?></a>
+          <a href="<?= SITE_URL ?>/sales-performance?listing_id=<?= $firstApprovedId ?>">💼 <?= t('Sales Performance','Performance des ventes') ?></a>
           <a href="<?= SITE_URL ?>/card-analytics?listing_id=<?= $firstApprovedId ?>">🪪 <?= t('Card & QR Analytics','Analytiques Carte & QR') ?></a>
           <a href="<?= SITE_URL ?>/my-enquiries?listing_id=<?= $firstApprovedId ?>">📬 <?= t('Enquiries','Demandes') ?></a>
           <a href="<?= SITE_URL ?>/manage-announcements?listing_id=<?= $firstApprovedId ?>">📢 <?= t('Announcements','Annonces') ?><?php if ($activeAnnouncements): ?> <span style="background:#00A878;color:#0A1A0F;border-radius:99px;font-size:10px;padding:1px 7px;font-weight:700;margin-left:4px;"><?= $activeAnnouncements ?></span><?php endif; ?></a>

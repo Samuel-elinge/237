@@ -58,6 +58,8 @@ try {
     // Phase 2: tie the enquiry to the visitor's analytics session (campaign attribution)
     if ($enquiryId && is_file(__DIR__ . '/includes/analytics.php')) {
         try { require_once __DIR__ . '/includes/analytics.php'; analyticsMirror('enq:' . $enquiryId, (int)$listingId, 'enquiry_submit'); } catch (Throwable $e) {}
+        // Phase 6: create the matching lead (campaign association comes from the same analytics session)
+        try { require_once __DIR__ . '/includes/leads.php'; if (leadsReady()) leadFromEnquiry($enquiryId); } catch (Throwable $e) {}
     }
     // Set auto-ref ENQ-YYYYMM-XXXX
     if ($enquiryId) {

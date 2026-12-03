@@ -564,6 +564,8 @@ $cuRole = $cu['role'] ?? 'guest';
         <a href="<?= SITE_URL ?>/social-accounts" class="nav-dd-item">🔗 <?= t('Social Accounts','Comptes sociaux') ?></a>
         <a href="<?= SITE_URL ?>/website-performance" class="nav-dd-item">🌐 <?= t('Website Performance','Performance du site') ?></a>
         <a href="<?= SITE_URL ?>/website-analytics" class="nav-dd-item">🔌 <?= t('Website Analytics','Analytique du site') ?></a>
+        <a href="<?= SITE_URL ?>/leads" class="nav-dd-item">🤝 <?= t('Leads & Sales','Prospects & Ventes') ?></a>
+        <a href="<?= SITE_URL ?>/sales-performance" class="nav-dd-item">💼 <?= t('Sales Performance','Performance des ventes') ?></a>
         <a href="<?= SITE_URL ?>/manage-announcements" class="nav-dd-item">📢 <?= t('Announcements','Annonces') ?></a>
         <a href="<?= SITE_URL ?>/manage-bookings"     class="nav-dd-item">📅 <?= t('Bookings','Réservations') ?></a>
         <?php if (in_array($cuRole,['sales_staff','admin'])): ?>
