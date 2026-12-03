@@ -26,3 +26,5 @@ uploads/*.gif
 uploads/*.webp
 uploads/*.pdf
 admin/setup-test-partner.php
+
+includes/social-config.php

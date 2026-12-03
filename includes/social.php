@@ -10,11 +10,13 @@
  *  - metrics stay per platform; reach is never summed across platforms
  *  - every sync is logged; stale / failed data is flagged, never shown as current
  *
- * Server config constants (includes/config.php, not in git):
+ * Server config constants (includes/social-config.php, server-only, not in git):
  *   SOCIAL_TOKEN_KEY                      32+ random chars (required before any account can be connected)
  *   META_APP_ID, META_APP_SECRET          Facebook + Instagram
  *   TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET
  */
+// Server-only secrets (never committed): copy social-config.sample.php to social-config.php and fill in.
+if (is_file(__DIR__ . '/social-config.php')) require_once __DIR__ . '/social-config.php';
 if (!defined('SOCIAL_GRAPH_VERSION')) define('SOCIAL_GRAPH_VERSION', 'v25.0');
 if (!defined('SOCIAL_STALE_HOURS'))   define('SOCIAL_STALE_HOURS', 36);   // data older than this is labelled out of date
 
