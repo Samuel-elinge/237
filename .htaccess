@@ -80,6 +80,8 @@ RewriteRule ^business-listing/?$        business-listing.php         [L,QSA]
 # API
 RewriteRule ^api/track/?$               api/track.php                [L,QSA]
 RewriteRule ^api/card-track/?$          api/card-track.php           [L,QSA]
+RewriteRule ^api/analytics/events/?$    api/analytics-events.php     [L,QSA]
+RewriteRule ^api/analytics/summary/?$   api/analytics-summary.php    [L,QSA]
 
 # Tracking link redirects
 RewriteRule ^go/([A-Z0-9]+)/?$          go/index.php?ref=$1          [L,QSA]

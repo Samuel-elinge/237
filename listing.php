@@ -22,6 +22,14 @@ $st->execute([$slug]);
 $l = $st->fetch();
 if (!$l) { http_response_code(404); die('Listing not found.'); }
 
+// Marketing analytics: record QR scans / campaign visits when the URL carries attribution (never breaks the page)
+if (file_exists(__DIR__ . '/includes/analytics.php')) {
+    try {
+        require_once __DIR__ . '/includes/analytics.php';
+        analyticsTrackListingVisit((int)$l['id'], '/listing/' . $l['slug']);
+    } catch (Throwable $e) { /* non-critical */ }
+}
+
 // Increment views
 db()->prepare("UPDATE listings SET views = views + 1 WHERE id = ?")->execute([$l['id']]);
 
