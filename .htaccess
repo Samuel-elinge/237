@@ -104,6 +104,8 @@ RewriteRule ^event/([a-z0-9-]+)/?$      event.php?slug=$1            [L,QSA]
 RewriteRule ^card-analytics/?$          card-analytics.php           [L,QSA]
 RewriteRule ^analytics/?$               analytics.php                [L,QSA]
 RewriteRule ^marketing-performance/?$  marketing-performance.php   [L,QSA]
+RewriteRule ^social-accounts/?$       social-accounts.php         [L,QSA]
+RewriteRule ^social-performance/?$    social-performance.php      [L,QSA]
 RewriteRule ^manage-announcements/?$    manage-announcements.php     [L,QSA]
 
 # Help / Knowledge base
