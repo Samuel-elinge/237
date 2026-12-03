@@ -12,7 +12,7 @@ require_once __DIR__ . '/marketing-campaigns.php';
 /** Metric catalogue: key => [label, definition, event types summed] */
 function mpMetricDefs(): array {
     return [
-        'listing_views'   => ['Listing views',      'Times your listing page was opened (server-side page loads, bots excluded).', ['listing_view']],
+        'listing_views'   => ['Listing views',      'Times your listing page was opened (server-side page loads, bots excluded; same count as your Analytics page). Digital card views are listed under Customer Engagement.', ['listing_view']],
         'impressions'     => ['Listing impressions','Times your listing appeared in search or browse results.', ['listing_impression']],
         'whatsapp_clicks' => ['WhatsApp clicks',    'Taps on your WhatsApp button (same visitor within 10 minutes counts once).', ['whatsapp_click']],
         'phone_clicks'    => ['Telephone clicks',   'Taps on your phone number (same visitor within 10 minutes counts once).', ['phone_click']],
@@ -27,7 +27,7 @@ function mpEngagementDefs(): array {
     return [
         'whatsapp_click' => 'WhatsApp clicks', 'phone_click' => 'Telephone clicks', 'website_click' => 'Website clicks',
         'email_click' => 'Email clicks', 'directions_click' => 'Directions clicks', 'booking_click' => 'Booking button clicks',
-        'offer_view' => 'Offers viewed', 'offer_click' => 'Offer clicks', 'product_view' => 'Products viewed', 'card_interaction' => 'Digital card interactions',
+        'offer_view' => 'Offers viewed', 'offer_click' => 'Offer clicks', 'product_view' => 'Products viewed', 'card_view' => 'Digital card views', 'card_interaction' => 'Digital card interactions',
     ];
 }
 
@@ -74,10 +74,10 @@ function mpResolveRange(array $get): array {
 
 /** Count of every event type for a business in [from,to]. */
 function mpCounts(int $bid, string $from, string $to): array {
-    $q = db()->prepare("SELECT event_type, COUNT(*) n FROM analytics_events WHERE business_id=? AND created_at >= ? AND created_at <= ? GROUP BY event_type");
+    $q = db()->prepare("SELECT IF(event_type='listing_view' AND source='digital_card','card_view',event_type) AS et, COUNT(*) n FROM analytics_events WHERE business_id=? AND created_at >= ? AND created_at <= ? GROUP BY et");
     $q->execute([$bid, $from . ' 00:00:00', $to . ' 23:59:59']);
     $out = [];
-    foreach ($q as $r) $out[$r['event_type']] = (int)$r['n'];
+    foreach ($q as $r) $out[$r['et']] = (int)$r['n'];
     return $out;
 }
 
@@ -85,11 +85,11 @@ function mpSum(array $counts, array $types): int { $n = 0; foreach ($types as $t
 
 /** Daily counts per event type: [type][Y-m-d] = n */
 function mpDaily(int $bid, string $from, string $to): array {
-    $q = db()->prepare("SELECT DATE(created_at) d, event_type, COUNT(*) n FROM analytics_events
-                        WHERE business_id=? AND created_at >= ? AND created_at <= ? GROUP BY DATE(created_at), event_type");
+    $q = db()->prepare("SELECT DATE(created_at) d, IF(event_type='listing_view' AND source='digital_card','card_view',event_type) AS et, COUNT(*) n FROM analytics_events
+                        WHERE business_id=? AND created_at >= ? AND created_at <= ? GROUP BY DATE(created_at), et");
     $q->execute([$bid, $from . ' 00:00:00', $to . ' 23:59:59']);
     $out = [];
-    foreach ($q as $r) $out[$r['event_type']][$r['d']] = (int)$r['n'];
+    foreach ($q as $r) $out[$r['et']][$r['d']] = (int)$r['n'];
     return $out;
 }
 
@@ -163,11 +163,11 @@ function mpSources(int $bid, string $from, string $to): array {
     $pdo = db(); $lo = $from . ' 00:00:00'; $hi = $to . ' 23:59:59';
     $b = array_fill_keys(array_keys(mpSourceLabels()), 0);
     $q = $pdo->prepare("SELECT source, referrer, COUNT(*) n FROM analytics_events
-                        WHERE business_id=? AND event_type='listing_view' AND created_at>=? AND created_at<=? GROUP BY source, referrer");
+                        WHERE business_id=? AND event_type='listing_view' AND (source IS NULL OR source<>'digital_card') AND created_at>=? AND created_at<=? GROUP BY source, referrer");
     $q->execute([$bid, $lo, $hi]);
     $total = 0;
     foreach ($q as $r) {
-        $cls = $r['source'] === 'digital_card' ? 'card' : mpClassifyReferrer($r['referrer']);
+        $cls = mpClassifyReferrer($r['referrer']);
         $b[$cls] += (int)$r['n']; $total += (int)$r['n'];
     }
     $moved = 0; $unmatched = 0;
