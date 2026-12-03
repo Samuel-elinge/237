@@ -135,10 +135,10 @@ function socialScopes(string $platform): array {
         : ['pages_show_list', 'pages_read_engagement', 'read_insights', 'instagram_basic', 'instagram_manage_insights'];
 }
 
-/** Start an authorisation: remembers who/what in the session, returns the platform's consent URL. */
+/** Start an authorisation. The state is signed (HMAC) and carries who/what, so the callback does not depend on the PHP session surviving the round-trip to the platform. */
 function socialStartAuth(string $platform, int $businessId, int $userId): string {
-    $state = bin2hex(random_bytes(20));
-    $_SESSION['social_oauth'] = ['state' => $state, 'platform' => $platform, 'business_id' => $businessId, 'user_id' => $userId, 'ts' => time()];
+    $payload = rtrim(strtr(base64_encode(json_encode(['p' => $platform, 'b' => $businessId, 'u' => $userId, 't' => time(), 'n' => bin2hex(random_bytes(6))])), '+/', '-_'), '=');
+    $state = $payload . '.' . hash_hmac('sha256', $payload, hash('sha256', 'oauth-state|' . SOCIAL_TOKEN_KEY));
     if ($platform === 'tiktok') {
         return 'https://www.tiktok.com/v2/auth/authorize/?' . http_build_query([
             'client_key' => TIKTOK_CLIENT_KEY, 'scope' => implode(',', socialScopes('tiktok')), 'response_type' => 'code',
@@ -149,12 +149,16 @@ function socialStartAuth(string $platform, int $businessId, int $userId): string
         'scope' => implode(',', socialScopes($platform)), 'response_type' => 'code']);
 }
 
-/** Validate the returned state against the session (single use, 10 minutes). */
+/** Validate the returned state: valid signature, under 10 minutes old. Returns platform / business / user, or null. */
 function socialTakeState(string $state): ?array {
-    $s = $_SESSION['social_oauth'] ?? null;
     unset($_SESSION['social_oauth']);
-    if (!$s || !hash_equals((string)$s['state'], $state) || time() - (int)$s['ts'] > 600) return null;
-    return $s;
+    $parts = explode('.', $state, 2);
+    if (count($parts) !== 2) return null;
+    $expect = hash_hmac('sha256', $parts[0], hash('sha256', 'oauth-state|' . SOCIAL_TOKEN_KEY));
+    if (!hash_equals($expect, $parts[1])) return null;
+    $d = json_decode((string)base64_decode(strtr($parts[0], '-_', '+/')), true);
+    if (!is_array($d) || time() - (int)($d['t'] ?? 0) > 600) return null;
+    return ['platform' => (string)$d['p'], 'business_id' => (int)$d['b'], 'user_id' => (int)$d['u'], 'ts' => (int)$d['t']];
 }
 
 /**
