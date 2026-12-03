@@ -559,6 +559,7 @@ $cuRole = $cu['role'] ?? 'guest';
         <a href="<?= SITE_URL ?>/customer-dashboard" class="nav-dd-item">👤 <?= t('My Account','Mon Compte') ?></a>
         <a href="<?= SITE_URL ?>/dashboard"           class="nav-dd-item">🏠 <?= t('Dashboard','Tableau de bord') ?></a>
         <a href="<?= SITE_URL ?>/analytics"           class="nav-dd-item">📊 <?= t('Analytics','Analytiques') ?></a>
+        <a href="<?= SITE_URL ?>/marketing-performance" class="nav-dd-item">📈 <?= t('Marketing Performance','Performance Marketing') ?></a>
         <a href="<?= SITE_URL ?>/manage-announcements" class="nav-dd-item">📢 <?= t('Announcements','Annonces') ?></a>
         <a href="<?= SITE_URL ?>/manage-bookings"     class="nav-dd-item">📅 <?= t('Bookings','Réservations') ?></a>
         <?php if (in_array($cuRole,['sales_staff','admin'])): ?>
