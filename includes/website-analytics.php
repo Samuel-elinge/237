@@ -75,16 +75,21 @@ function webPost(string $url, string $tok, array $body): array { return socialHt
 
 // ── OAuth ───────────────────────────────────────────────────────────────────
 function webStartAuth(int $businessId, string $domain, int $userId): string {
-    $state = bin2hex(random_bytes(20));
-    $_SESSION['web_oauth'] = ['state' => $state, 'business_id' => $businessId, 'domain' => $domain, 'user_id' => $userId, 'ts' => time()];
+    // Signed, self-contained state: does not depend on the PHP session surviving the trip to Google.
+    $payload = rtrim(strtr(base64_encode(json_encode(['b' => $businessId, 'd' => $domain, 'u' => $userId, 't' => time(), 'n' => bin2hex(random_bytes(6))])), '+/', '-_'), '=');
+    $state = $payload . '.' . hash_hmac('sha256', $payload, hash('sha256', 'web-oauth-state|' . SOCIAL_TOKEN_KEY));
     return 'https://accounts.google.com/o/oauth2/v2/auth?' . http_build_query([
         'client_id' => GOOGLE_CLIENT_ID, 'redirect_uri' => webRedirectUri(), 'response_type' => 'code', 'scope' => implode(' ', webScopes()),
         'access_type' => 'offline', 'prompt' => 'consent', 'state' => $state]);
 }
 function webTakeState(string $state): ?array {
-    $s = $_SESSION['web_oauth'] ?? null; unset($_SESSION['web_oauth']);
-    if (!$s || !hash_equals((string)$s['state'], $state) || time() - (int)$s['ts'] > 600) return null;
-    return $s;
+    unset($_SESSION['web_oauth']);
+    $parts = explode('.', $state, 2);
+    if (count($parts) !== 2) return null;
+    if (!hash_equals(hash_hmac('sha256', $parts[0], hash('sha256', 'web-oauth-state|' . SOCIAL_TOKEN_KEY)), $parts[1])) return null;
+    $d = json_decode((string)base64_decode(strtr($parts[0], '-_', '+/')), true);
+    if (!is_array($d) || time() - (int)($d['t'] ?? 0) > 600) return null;
+    return ['business_id' => (int)$d['b'], 'domain' => (string)$d['d'], 'user_id' => (int)$d['u'], 'ts' => (int)$d['t']];
 }
 /** @return array{ok:bool,error?:string,tokens?:array,email?:?string} */
 function webExchange(string $code): array {
