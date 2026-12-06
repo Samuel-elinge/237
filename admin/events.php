@@ -6,6 +6,8 @@
 require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/flash-any.php';
 require_once __DIR__ . '/../includes/ops-admin-helpers.php';
+require_once __DIR__ . '/../includes/events-helpers.php';
+evSweepExpired();
 requireAnyAdmin();
 $isFr = lang() === 'fr';
 
@@ -19,8 +21,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     requirePermission('event.manage');
     switch ($action) {
         case 'approve':
-            db()->prepare("UPDATE events SET status='approved', rejection_note=NULL WHERE id=?")->execute([$eid]);
+            db()->prepare("UPDATE events SET status='approved', rejection_note=NULL, reapproval_reason=NULL, approved_by=?, approved_at=NOW() WHERE id=?")->execute([(int)(currentUser()['id'] ?? 0), $eid]);
             opsAuditLog('event.approve', 'event', $eid);
+            evAudit($eid, 'event.approve');
             flash('success', t('Event approved.','Événement approuvé.'));
             break;
         case 'reject':
@@ -28,17 +31,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$note) { flash('error', t('Please provide a rejection reason.','Veuillez indiquer un motif de refus.')); break; }
             db()->prepare("UPDATE events SET status='rejected', rejection_note=? WHERE id=?")->execute([$note, $eid]);
             opsAuditLog('event.reject', 'event', $eid, $note);
+            evAudit($eid, 'event.reject', $note);
             flash('success', t('Event rejected.','Événement refusé.'));
             break;
         case 'cancel':
             db()->prepare("UPDATE events SET status='cancelled' WHERE id=?")->execute([$eid]);
             opsAuditLog('event.cancel', 'event', $eid);
+            evAudit($eid, 'event.cancel', 'by admin');
             flash('success', t('Event cancelled.','Événement annulé.'));
             break;
         case 'feature':
             db()->prepare("UPDATE events SET featured=IF(featured,0,1) WHERE id=?")->execute([$eid]);
             opsAuditLog('event.toggle_featured', 'event', $eid);
             flash('success', t('Featured status toggled.','Statut "à la une" modifié.'));
+            break;
+        case 'request_changes':
+            $note = trim($_POST['rejection_note'] ?? '');
+            if (!$note) { flash('error', t('Please say what needs changing.','Veuillez indiquer ce qui doit être modifié.')); break; }
+            db()->prepare("UPDATE events SET status='changes_requested', rejection_note=? WHERE id=?")->execute([$note, $eid]);
+            opsAuditLog('event.request_changes', 'event', $eid, $note);
+            evAudit($eid, 'event.request_changes', $note);
+            flash('success', t('Changes requested — the organiser can edit and resubmit.','Modifications demandées — l\'organisateur peut corriger et soumettre à nouveau.'));
+            break;
+        case 'suspend':
+            $note = trim($_POST['rejection_note'] ?? '');
+            db()->prepare("UPDATE events SET status='suspended', rejection_note=? WHERE id=? AND status='approved'")->execute([$note ?: null, $eid]);
+            opsAuditLog('event.suspend', 'event', $eid, $note);
+            evAudit($eid, 'event.suspend', $note ?: null);
+            flash('success', t('Event suspended and hidden from the public.','Événement suspendu et masqué au public.'));
+            break;
+        case 'unsuspend':
+            db()->prepare("UPDATE events SET status='approved', rejection_note=NULL WHERE id=? AND status='suspended'")->execute([$eid]);
+            opsAuditLog('event.unsuspend', 'event', $eid);
+            evAudit($eid, 'event.unsuspend');
+            flash('success', t('Event restored.','Événement rétabli.'));
             break;
         case 'delete':
             requireAnyAdmin('super'); // delete is super-admin-only
@@ -51,8 +77,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // ── Filters ───────────────────────────────────────────────────────────────
-$tab    = in_array($_GET['tab'] ?? '', ['pending','approved','rejected','cancelled','all']) ? $_GET['tab'] : 'pending';
+$tab    = in_array($_GET['tab'] ?? '', ['pending','changes_requested','approved','suspended','rejected','cancelled','expired','all']) ? $_GET['tab'] : 'pending';
 $search = trim($_GET['q'] ?? '');
+$fCat  = (int)($_GET['cat'] ?? 0);
+$fFrom = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['from'] ?? '') ? $_GET['from'] : '';
+$fTo   = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['to'] ?? '') ? $_GET['to'] : '';
+$fCity = trim($_GET['city'] ?? '');
 $page   = max(1, (int)($_GET['page'] ?? 1));
 $perPage = 25;
 
@@ -71,14 +101,18 @@ if ($tab !== 'all') {
     $params[] = $tab;
 }
 if ($search) {
-    $where[]  = '(e.title LIKE ? OR e.title_fr LIKE ? OR l.title LIKE ?)';
+    $where[]  = '(e.title LIKE ? OR e.title_fr LIKE ? OR l.title LIKE ? OR o.organisation_name LIKE ?)';
     $s = '%' . $search . '%';
-    array_push($params, $s, $s, $s);
+    array_push($params, $s, $s, $s, $s);
 }
+if ($fCat)  { $where[] = 'e.category_id = ?'; $params[] = $fCat; }
+if ($fFrom) { $where[] = 'DATE(e.starts_at) >= ?'; $params[] = $fFrom; }
+if ($fTo)   { $where[] = 'DATE(e.starts_at) <= ?'; $params[] = $fTo; }
+if ($fCity) { $where[] = '(e.city LIKE ? OR e.region LIKE ?)'; array_push($params, "%$fCity%", "%$fCity%"); }
 $whereClause = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 
 try {
-    $cnt = db()->prepare("SELECT COUNT(*) FROM events e LEFT JOIN listings l ON l.id=e.listing_id $whereClause");
+    $cnt = db()->prepare("SELECT COUNT(*) FROM events e LEFT JOIN listings l ON l.id=e.listing_id LEFT JOIN event_organisers o ON o.id=e.organiser_profile_id $whereClause");
     $cnt->execute($params);
     $total = (int)$cnt->fetchColumn();
 } catch (Exception $e) { $total = 0; }
@@ -90,13 +124,19 @@ try {
     $st = db()->prepare("
         SELECT e.*,
                l.title AS biz_name, l.slug AS biz_slug,
+               o.organisation_name AS org_name, o.organiser_type AS org_type, o.verification_status AS org_verif,
+               o.email AS org_email, o.telephone AS org_phone,
+               c.name_en AS cat_en,
+               (SELECT COUNT(*) FROM events e2 WHERE e2.organiser_profile_id = e.organiser_profile_id AND e.organiser_profile_id IS NOT NULL) AS org_events,
                COUNT(er.id) AS reg_count
         FROM events e
         LEFT JOIN listings l ON l.id = e.listing_id
+        LEFT JOIN event_organisers o ON o.id = e.organiser_profile_id
+        LEFT JOIN event_categories c ON c.id = e.category_id
         LEFT JOIN event_registrations er ON er.event_id = e.id
         $whereClause
         GROUP BY e.id
-        ORDER BY FIELD(e.status,'pending','approved','rejected','cancelled') ASC, e.created_at DESC
+        ORDER BY FIELD(e.status,'pending','changes_requested','approved','suspended','rejected','cancelled','expired') ASC, e.created_at DESC
         LIMIT $perPage OFFSET " . (($page - 1) * $perPage)
     );
     $st->execute($params);
@@ -122,6 +162,7 @@ $typeEmoji = [
     'conference'=>'🎤','social'=>'🎉','other'=>'📌',
 ];
 $statusColour = [
+    'changes_requested' => '#fb923c', 'suspended' => '#ef4444', 'expired' => '#5a8878',
     'pending'   => '#fbbf24',
     'approved'  => '#4ade80',
     'rejected'  => '#ef4444',
@@ -239,18 +280,36 @@ table.ae-table { width:100%; border-collapse:collapse; font-size:0.82rem; }
              placeholder="<?= t('Search events…','Chercher…') ?>">
       <button type="submit">🔍</button>
     </form>
+    <a href="<?= SITE_URL ?>/admin/event-categories" class="ae-btn" style="margin-right:.5rem"><?= t('Categories','Catégories') ?></a>
     <a href="<?= SITE_URL ?>/events" target="_blank"
        style="font-size:0.82rem;color:#5a8878;text-decoration:none;">
       👁 <?= t('View public events','Voir les événements publics') ?>
     </a>
   </div>
 
+  <!-- Filters -->
+  <form method="GET" action="<?= SITE_URL ?>/admin/events" class="ae-search" style="flex-wrap:wrap;margin-bottom:1rem;">
+    <input type="hidden" name="tab" value="<?= htmlspecialchars($tab, ENT_QUOTES, 'UTF-8') ?>">
+    <select name="cat" style="background:#0c1f17;color:#e8f5ee;border:1px solid rgba(0,168,120,.25);border-radius:8px;padding:.4rem;">
+      <option value=""><?= t('All categories','Toutes catégories') ?></option>
+      <?php foreach (evCategories(false) as $c): ?><option value="<?= (int)$c['id'] ?>" <?= $fCat===(int)$c['id']?'selected':'' ?>><?= htmlspecialchars(evCatName($c)) ?></option><?php endforeach; ?>
+    </select>
+    <input type="text" name="city" value="<?= htmlspecialchars($fCity, ENT_QUOTES, 'UTF-8') ?>" placeholder="<?= t('City / region','Ville / région') ?>">
+    <input type="date" name="from" value="<?= htmlspecialchars($fFrom) ?>" title="<?= t('Event date from','Événement à partir du') ?>">
+    <input type="date" name="to" value="<?= htmlspecialchars($fTo) ?>" title="<?= t('Event date to','Événement jusqu\'au') ?>">
+    <input type="hidden" name="q" value="<?= htmlspecialchars($search, ENT_QUOTES, 'UTF-8') ?>">
+    <button type="submit"><?= t('Filter','Filtrer') ?></button>
+  </form>
+
   <!-- Tabs -->
   <div class="ae-tabs">
     <?php
     $tabs = [
       'pending'   => ['label'=>t('Pending','En attente'),   'cls'=>'yellow'],
+      'changes_requested' => ['label'=>t('Changes requested','Modifs demandées'), 'cls'=>'yellow'],
       'approved'  => ['label'=>t('Approved','Approuvés'),   'cls'=>''],
+      'suspended' => ['label'=>t('Suspended','Suspendus'), 'cls'=>'red'],
+      'expired'   => ['label'=>t('Expired','Expirés'), 'cls'=>''],
       'rejected'  => ['label'=>t('Rejected','Refusés'),     'cls'=>'red'],
       'cancelled' => ['label'=>t('Cancelled','Annulés'),    'cls'=>''],
       'all'       => ['label'=>t('All','Tous'),             'cls'=>''],
@@ -270,7 +329,7 @@ table.ae-table { width:100%; border-collapse:collapse; font-size:0.82rem; }
   <!-- Flash -->
   <?php if ($flash): ?>
     <div class="ae-flash-<?= $flash['type']==='success'?'ok':'err' ?>">
-      <?= htmlspecialchars($flash['message'], ENT_QUOTES, 'UTF-8') ?>
+      <?= htmlspecialchars($flash['msg'] ?? '', ENT_QUOTES, 'UTF-8') ?>
     </div>
   <?php endif; ?>
 
@@ -305,12 +364,18 @@ table.ae-table { width:100%; border-collapse:collapse; font-size:0.82rem; }
                 <?php endif; ?>
               </td>
               <td>
+                <?php if ($ev['org_name']): ?>
+                  <div style="font-size:.82rem;color:#e8f5ee;font-weight:700;"><?= htmlspecialchars($ev['org_name'], ENT_QUOTES, 'UTF-8') ?></div>
+                  <div class="ae-ev-date"><?= htmlspecialchars(ucfirst($ev['org_type']), ENT_QUOTES, 'UTF-8') ?> · <?= htmlspecialchars($ev['org_verif'], ENT_QUOTES, 'UTF-8') ?> · <?= (int)$ev['org_events'] ?> <?= t('events','événements') ?></div>
+                  <div class="ae-ev-date"><?= htmlspecialchars((string)$ev['org_email'], ENT_QUOTES, 'UTF-8') ?> · <?= htmlspecialchars((string)$ev['org_phone'], ENT_QUOTES, 'UTF-8') ?></div>
+                <?php endif; ?>
+                <?php if (!empty($ev['reapproval_reason'])): ?><div class="ae-ev-date" style="color:#fbbf24;"><?= htmlspecialchars($ev['reapproval_reason'], ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
                 <?php if ($ev['biz_name']): ?>
                   <a href="<?= SITE_URL ?>/listing/<?= htmlspecialchars($ev['biz_slug'], ENT_QUOTES, 'UTF-8') ?>"
                      target="_blank" style="color:#00A878;text-decoration:none;font-size:0.8rem;">
                     <?= htmlspecialchars($ev['biz_name'], ENT_QUOTES, 'UTF-8') ?>
                   </a>
-                <?php else: ?>
+                <?php elseif (!$ev['org_name']): ?>
                   <span style="color:#5a8878;">—</span>
                 <?php endif; ?>
               </td>
@@ -322,7 +387,7 @@ table.ae-table { width:100%; border-collapse:collapse; font-size:0.82rem; }
               <td style="text-align:center;"><?= $ev['reg_count'] ?><?= $ev['capacity'] ? '/'.$ev['capacity'] : '' ?></td>
               <td>
                 <span class="ae-status" style="background:<?= $sc ?>22;color:<?= $sc ?>;">
-                  <?= ucfirst($ev['status']) ?>
+                  <?= ucfirst(str_replace('_',' ',$ev['status'])) ?>
                 </span>
               </td>
               <td>
@@ -339,9 +404,19 @@ table.ae-table { width:100%; border-collapse:collapse; font-size:0.82rem; }
                       <input type="hidden" name="event_id" value="<?= $ev['id'] ?>">
                       <button type="submit" class="ae-btn ae-btn-approve">✔ <?= t('Approve','Approuver') ?></button>
                     </form>
-                    <button class="ae-btn ae-btn-reject" onclick="toggleModRow(<?= $ev['id'] ?>)">
+                    <button class="ae-btn ae-btn-reject" onclick="toggleModRow(<?= $ev['id'] ?>, 'reject')">
                       ✕ <?= t('Reject','Refuser') ?>
                     </button>
+                    <button class="ae-btn" style="background:rgba(251,146,60,.15);color:#fb923c;" onclick="toggleModRow(<?= $ev['id'] ?>, 'request_changes')">
+                      ✎ <?= t('Request changes','Demander des modifs') ?>
+                    </button>
+                  <?php endif; ?>
+                  <?php if ($ev['status'] === 'suspended'): ?>
+                    <form method="POST" style="display:inline;"><?= csrf() ?><input type="hidden" name="action" value="unsuspend"><input type="hidden" name="event_id" value="<?= $ev['id'] ?>">
+                      <button type="submit" class="ae-btn ae-btn-approve">↺ <?= t('Restore','Rétablir') ?></button></form>
+                  <?php endif; ?>
+                  <?php if ($ev['status'] === 'approved'): ?>
+                    <button class="ae-btn ae-btn-cancel" onclick="toggleModRow(<?= $ev['id'] ?>, 'suspend')">⏸ <?= t('Suspend','Suspendre') ?></button>
                   <?php endif; ?>
 
                   <?php if ($ev['status'] === 'rejected'): ?>
@@ -393,13 +468,13 @@ table.ae-table { width:100%; border-collapse:collapse; font-size:0.82rem; }
               <td colspan="7">
                 <form method="POST">
                   <?= csrf() ?>
-                  <input type="hidden" name="action" value="reject">
+                  <input type="hidden" name="action" value="reject" class="mod-action">
                   <input type="hidden" name="event_id" value="<?= $ev['id'] ?>">
                   <div class="ae-mod-inner">
-                    <input type="text" name="rejection_note" required
-                           placeholder="<?= t('Reason for rejection (shown to organiser)','Motif de refus (affiché à l\'organisateur)') ?>">
+                    <input type="text" name="rejection_note"
+                           placeholder="<?= t('Reason / what needs changing (shown to organiser)','Motif / modifications demandées (affiché à l\'organisateur)') ?>">
                     <button type="submit" class="ae-btn ae-btn-reject">
-                      ✕ <?= t('Submit Rejection','Confirmer le refus') ?>
+                      <?= t('Confirm','Confirmer') ?>
                     </button>
                     <button type="button" class="ae-btn" onclick="toggleModRow(<?= $ev['id'] ?>)"
                             style="background:rgba(255,255,255,0.06);color:#8db8a8;">
@@ -436,7 +511,7 @@ table.ae-table { width:100%; border-collapse:collapse; font-size:0.82rem; }
 </div>
 
 <script>
-function toggleModRow(id) {
+function toggleModRow(id, action) {
   const row = document.getElementById('mod-' + id);
   if (!row) return;
   const open = row.style.display === 'table-row';
@@ -444,6 +519,7 @@ function toggleModRow(id) {
   document.querySelectorAll('.ae-mod-row').forEach(r => r.style.display = 'none');
   if (!open) {
     row.style.display = 'table-row';
+    if (action) { const a = row.querySelector('.mod-action'); if (a) a.value = action; }
     row.querySelector('input[type=text]')?.focus();
   }
 }

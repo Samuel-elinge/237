@@ -4,6 +4,8 @@
  * URL: /event/{slug}
  */
 require_once __DIR__ . '/includes/config.php';
+require_once __DIR__ . '/includes/events-helpers.php';
+evSweepExpired();
 $isFr = lang() === 'fr';
 
 // ── Resolve slug ──────────────────────────────────────────────────────────
@@ -18,8 +20,13 @@ try {
         SELECT e.*,
                loc.name_en AS loc_en, loc.name_fr AS loc_fr,
                l.title AS biz_name, l.slug AS biz_slug, l.logo AS biz_logo,
-               l.phone AS biz_phone, l.whatsapp AS biz_wa
+               l.phone AS biz_phone, l.whatsapp AS biz_wa,
+               o.organisation_name AS org_name, o.organiser_type AS org_type, o.logo AS org_logo, o.description AS org_desc,
+               o.verification_status AS org_verif,
+               c.name_en AS cat_en, c.name_fr AS cat_fr
         FROM events e
+        LEFT JOIN event_organisers o ON o.id = e.organiser_profile_id
+        LEFT JOIN event_categories c ON c.id = e.category_id
         LEFT JOIN locations loc ON loc.id = e.location_id
         LEFT JOIN listings  l   ON l.id  = e.listing_id
         WHERE e.slug = ?
@@ -30,8 +37,11 @@ try {
 
 if (!$ev) { redirect(SITE_URL . '/events'); }
 
-$isApproved = $ev['status'] === 'approved';
-if (!$isApproved && !isAdmin()) { redirect(SITE_URL . '/events'); }
+// Ended events stay viewable (history); drafts/pending/rejected/suspended only for admins and the owner.
+$isApproved = in_array($ev['status'], ['approved','expired','ended','cancelled'], true);
+$cu = function_exists('currentUser') ? currentUser() : null;
+$canSee = $isApproved || isAdmin() || ($cu && evCanManage($ev, (int)$cu['id']));
+if (!$canSee) { redirect(SITE_URL . '/events'); }
 
 $etitle = $isFr && $ev['title_fr'] ? $ev['title_fr'] : $ev['title'];
 $edesc  = $isFr && $ev['description_fr'] ? $ev['description_fr'] : $ev['description'];
@@ -41,12 +51,13 @@ $locName = $isFr ? $ev['loc_fr'] : $ev['loc_en'];
 $regCount = (int)$ev['registered_count'];
 $spotsLeft = $ev['capacity'] ? max(0, $ev['capacity'] - $regCount) : null;
 $isFull    = $spotsLeft !== null && $spotsLeft === 0;
-$hasEnded  = strtotime($ev['starts_at']) < time();
+$hasEnded  = in_array($ev['status'], ['expired','ended','cancelled','suspended'], true) || strtotime($ev['ends_at'] ?: $ev['starts_at']) < strtotime(evNow());
+$isCancelled = $ev['status'] === 'cancelled';
 
 // ── Handle registration ───────────────────────────────────────────────────
 $regSuccess = false;
 $regError   = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'register') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'register' && !$hasEnded && $ev['status'] === 'approved') {
     verifyCsrf();
     $rName    = trim($_POST['reg_name']  ?? '');
     $rEmail   = trim($_POST['reg_email'] ?? '');
@@ -98,7 +109,7 @@ if ($ev['listing_id']) {
         $me = db()->prepare("
             SELECT slug, title, title_fr, starts_at, is_free, ticket_price, is_online, event_type
             FROM events
-            WHERE listing_id=? AND id!=? AND status='approved' AND starts_at > NOW()
+            WHERE listing_id=? AND id!=? AND status='approved' AND COALESCE(ends_at, starts_at) >= NOW()
             ORDER BY starts_at ASC LIMIT 3
         ");
         $me->execute([$ev['listing_id'], $ev['id']]);
@@ -256,6 +267,11 @@ require_once __DIR__ . '/includes/header.php';
     </div>
   <?php endif; ?>
 
+  <?php if ($hasEnded && $isApproved): ?>
+    <div class="ev-admin-notice" style="background:rgba(90,136,120,.15);color:#c9e6da;border-color:rgba(90,136,120,.4)">
+      <?= $isCancelled ? t('This event has been cancelled.','Cet événement a été annulé.') : t('This event has ended.','Cet événement est terminé.') ?>
+    </div>
+  <?php endif; ?>
   <div class="ev-detail-grid">
 
     <!-- LEFT: main content -->
@@ -353,11 +369,24 @@ require_once __DIR__ . '/includes/header.php';
           </div>
         </div>
 
-        <?php if ($ev['is_online']): ?>
+        <?php if (!empty($ev['cat_en'])): ?>
+          <div class="ev-info-row"><span class="ev-info-icon">🏷</span><div class="ev-info-val"><?= htmlspecialchars($isFr && $ev['cat_fr'] ? $ev['cat_fr'] : $ev['cat_en'], ENT_QUOTES, 'UTF-8') ?></div></div>
+        <?php endif; ?>
+        <?php if (!empty($ev['org_name'])): ?>
+          <div class="ev-info-row"><span class="ev-info-icon">🎤</span><div>
+            <div class="ev-info-val"><?= htmlspecialchars($ev['org_name'], ENT_QUOTES, 'UTF-8') ?><?= ($ev['org_verif'] ?? '') === 'verified' ? ' ✔' : '' ?></div>
+            <div class="ev-info-label"><?= htmlspecialchars(ucfirst($ev['org_type']), ENT_QUOTES, 'UTF-8') ?></div>
+            <?php if (!empty($ev['contact_phone'])): ?><div class="ev-info-label">📞 <?= htmlspecialchars($ev['contact_phone'], ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
+            <?php if (!empty($ev['whatsapp'])): ?><div class="ev-info-label">💬 <a href="https://wa.me/<?= preg_replace('/\D/','',$ev['whatsapp']) ?>" rel="noopener" target="_blank" style="color:#00a878">WhatsApp</a></div><?php endif; ?>
+          </div></div>
+        <?php endif; ?>
+        <?php if ($ev['is_online'] || in_array($ev['event_format'] ?? '', ['online','hybrid'], true)): ?>
           <div class="ev-info-row">
             <span class="ev-info-icon">🌐</span>
-            <div class="ev-info-val"><?= t('Online Event','Événement en ligne') ?></div>
+            <div class="ev-info-val"><?= ($ev['event_format'] ?? '') === 'hybrid' ? t('Hybrid Event','Événement hybride') : t('Online Event','Événement en ligne') ?></div>
           </div>
+        <?php endif; ?>
+        <?php if ($ev['is_online']): ?>
         <?php elseif ($ev['venue_name'] || $ev['venue_address']): ?>
           <div class="ev-info-row">
             <span class="ev-info-icon">📍</span>

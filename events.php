@@ -4,6 +4,8 @@
  * URL: /events
  */
 require_once __DIR__ . '/includes/config.php';
+require_once __DIR__ . '/includes/events-helpers.php';
+evSweepExpired();
 $isFr = lang() === 'fr';
 
 // ── Filters ───────────────────────────────────────────────────────────────
@@ -12,13 +14,21 @@ $filterLoc  = $_GET['location'] ?? '';
 $filterFree = isset($_GET['free']) ? 1 : null;
 $filterDate = $_GET['when']     ?? ''; // upcoming | today | this_week | this_month
 $search     = trim($_GET['q']   ?? '');
+$filterCat  = (int)($_GET['cat'] ?? 0);
+$filterCity = trim($_GET['city'] ?? '');
+$filterFmt  = in_array($_GET['format'] ?? '', ['physical','online','hybrid'], true) ? $_GET['format'] : '';
+$filterPaid = isset($_GET['paid']) ? 1 : null;
+$filterFeat = isset($_GET['featured']) ? 1 : null;
+$dFrom = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['from'] ?? '') ? $_GET['from'] : '';
+$dTo   = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['to'] ?? '') ? $_GET['to'] : '';
+$evCats = evCategories(true);
 $page       = max(1, (int)($_GET['page'] ?? 1));
 $perPage    = 12;
 
 $validTypes = ['workshop','networking','exhibition','conference','social','other'];
 
 // ── Build WHERE ───────────────────────────────────────────────────────────
-$where  = ["e.status = 'approved'", "e.starts_at > NOW()"];
+$where  = [evPublicWhere('e')];
 $params = [];
 
 if ($filterType && in_array($filterType, $validTypes)) {
@@ -29,16 +39,26 @@ if ($filterLoc) {
     $where[]  = 'loc.slug = ?';
     $params[] = $filterLoc;
 }
-if ($filterFree !== null) {
-    $where[]  = 'e.is_free = 1';
-}
+if ($filterFree !== null) { $where[] = 'e.is_free = 1'; }
+if ($filterPaid !== null) { $where[] = 'e.is_free = 0'; }
+if ($filterFeat !== null) { $where[] = 'e.featured = 1'; }
+if ($filterCat)  { $where[] = 'e.category_id = ?'; $params[] = $filterCat; }
+if ($filterCity) { $where[] = '(e.city LIKE ? OR e.region LIKE ? OR e.venue_name LIKE ?)'; $cs = '%'.$filterCity.'%'; array_push($params, $cs, $cs, $cs); }
+if ($filterFmt === 'online')   { $where[] = "e.event_format IN ('online','hybrid')"; }
+elseif ($filterFmt)            { $where[] = 'e.event_format = ?'; $params[] = $filterFmt; }
+if ($dFrom) { $where[] = evEndSql('e') . ' >= ?'; $params[] = $dFrom . ' 00:00:00'; }
+if ($dTo)   { $where[] = 'e.starts_at <= ?'; $params[] = $dTo . ' 23:59:59'; }
 switch ($filterDate) {
     case 'today':
-        $where[] = 'DATE(e.starts_at) = CURDATE()'; break;
+        $where[] = 'DATE(e.starts_at) <= ? AND DATE(' . evEndSql('e') . ') >= ?'; $td = substr(evNow(),0,10); array_push($params, $td, $td); break;
+    case 'weekend':
+        $dow = (int)date('N', strtotime(evNow())); $sat = date('Y-m-d', strtotime(evNow() . ' +' . (($dow>=6)?0:(6-$dow)) . ' days')); if ($dow==7) $sat = date('Y-m-d', strtotime(evNow().' -1 day'));
+        $sun = date('Y-m-d', strtotime($sat . ' +1 day'));
+        $where[] = 'DATE(e.starts_at) <= ? AND DATE(' . evEndSql('e') . ') >= ?'; array_push($params, $sun, $sat); break;
     case 'this_week':
-        $where[] = 'e.starts_at <= DATE_ADD(CURDATE(), INTERVAL 7 DAY)'; break;
+        $where[] = 'e.starts_at <= ?'; $params[] = date('Y-m-d 23:59:59', strtotime(evNow() . ' +7 days')); break;
     case 'this_month':
-        $where[] = 'MONTH(e.starts_at) = MONTH(NOW()) AND YEAR(e.starts_at) = YEAR(NOW())'; break;
+        $where[] = "DATE_FORMAT(e.starts_at,'%Y-%m') = ?"; $params[] = substr(evNow(),0,7); break;
 }
 if ($search) {
     $where[]  = '(e.title LIKE ? OR e.title_fr LIKE ? OR e.venue_name LIKE ?)';
@@ -95,6 +115,13 @@ function eventsUrl(array $ov = []): string {
         'when'     => $_GET['when']     ?? '',
         'free'     => isset($_GET['free']) ? '1' : '',
         'q'        => $_GET['q']        ?? '',
+        'cat'      => $_GET['cat']      ?? '',
+        'city'     => $_GET['city']     ?? '',
+        'format'   => $_GET['format']   ?? '',
+        'paid'     => isset($_GET['paid']) ? '1' : '',
+        'featured' => isset($_GET['featured']) ? '1' : '',
+        'from'     => $_GET['from']     ?? '',
+        'to'       => $_GET['to']       ?? '',
         'page'     => '',
     ], $ov);
     $p = array_filter($p, fn($v) => $v !== '');
@@ -236,8 +263,9 @@ $typeLabel = [
 <div class="ev-hero">
   <h1>📅 <?= t('Events & Activities','Événements et Activités') ?></h1>
   <p><?= t('Workshops, conferences, networking & more across Cameroon','Ateliers, conférences, réseautage et plus à travers le Cameroun') ?></p>
+  <p style="margin:.6rem 0"><a href="<?= SITE_URL ?>/my-events" style="display:inline-block;background:#00a878;color:#fff;border-radius:8px;padding:.5rem 1rem;font-weight:800;text-decoration:none">+ <?= t('Post an event','Publier un événement') ?></a></p>
   <form method="GET" action="<?= SITE_URL ?>/events" class="ev-search-row">
-    <?php foreach (['type','location','when','free'] as $k): if (!empty($_GET[$k])): ?>
+    <?php foreach (['type','location','when','free','paid','featured','cat','city','format','from','to'] as $k): if (!empty($_GET[$k])): ?>
       <input type="hidden" name="<?= $k ?>" value="<?= htmlspecialchars($_GET[$k], ENT_QUOTES, 'UTF-8') ?>">
     <?php endif; endforeach; ?>
     <input type="text" name="q" value="<?= htmlspecialchars($search, ENT_QUOTES, 'UTF-8') ?>"
@@ -251,6 +279,30 @@ $typeLabel = [
 
     <!-- Sidebar -->
     <aside class="ev-filters">
+      <?php if ($evCats): ?>
+      <div class="ev-filter-group">
+        <h4><?= t('Category','Catégorie') ?></h4>
+        <a href="<?= eventsUrl(['cat'=>'','page'=>'']) ?>" class="ev-filter-link <?= !$filterCat ? 'active' : '' ?>">🗂 <?= t('All Categories','Toutes les catégories') ?></a>
+        <?php foreach ($evCats as $c): ?>
+          <a href="<?= eventsUrl(['cat'=>$c['id'],'page'=>'']) ?>" class="ev-filter-link <?= $filterCat===(int)$c['id']?'active':'' ?>"><?= htmlspecialchars(evCatName($c), ENT_QUOTES, 'UTF-8') ?></a>
+        <?php endforeach; ?>
+      </div>
+      <hr class="ev-filter-divider">
+      <?php endif; ?>
+      <div class="ev-filter-group">
+        <h4><?= t('Format','Format') ?></h4>
+        <?php foreach (['' => t('Any','Tous'), 'physical' => t('In person','Sur place'), 'online' => t('Online','En ligne'), 'hybrid' => t('Hybrid','Hybride')] as $fk => $fl): ?>
+          <a href="<?= eventsUrl(['format'=>$fk,'page'=>'']) ?>" class="ev-filter-link <?= $filterFmt===$fk?'active':'' ?>"><?= $fl ?></a>
+        <?php endforeach; ?>
+        <form method="GET" action="<?= SITE_URL ?>/events" style="display:flex;flex-direction:column;gap:.4rem;margin-top:.6rem">
+          <?php foreach (['type','location','when','free','paid','featured','cat','format','q'] as $k): if (!empty($_GET[$k])): ?><input type="hidden" name="<?= $k ?>" value="<?= htmlspecialchars($_GET[$k], ENT_QUOTES, 'UTF-8') ?>"><?php endif; endforeach; ?>
+          <input type="text" name="city" value="<?= htmlspecialchars($filterCity, ENT_QUOTES, 'UTF-8') ?>" placeholder="<?= t('City / region','Ville / région') ?>" style="background:#0c1f17;color:#e8f5ee;border:1px solid rgba(0,168,120,.25);border-radius:8px;padding:.45rem">
+          <input type="date" name="from" value="<?= htmlspecialchars($dFrom) ?>" style="background:#0c1f17;color:#e8f5ee;border:1px solid rgba(0,168,120,.25);border-radius:8px;padding:.45rem">
+          <input type="date" name="to" value="<?= htmlspecialchars($dTo) ?>" style="background:#0c1f17;color:#e8f5ee;border:1px solid rgba(0,168,120,.25);border-radius:8px;padding:.45rem">
+          <button type="submit" style="background:#00a878;color:#fff;border:0;border-radius:8px;padding:.45rem;font-weight:700"><?= t('Apply','Appliquer') ?></button>
+        </form>
+      </div>
+      <hr class="ev-filter-divider">
       <div class="ev-filter-group">
         <h4><?= t('Type','Type') ?></h4>
         <a href="<?= eventsUrl(['type'=>'','page'=>'']) ?>" class="ev-filter-link <?= !$filterType ? 'active' : '' ?>">
@@ -268,7 +320,8 @@ $typeLabel = [
         <?php $whens = [
           ''           => t('Any Time','N\'importe Quand'),
           'today'      => t('Today','Aujourd\'hui'),
-          'this_week'  => t('This Week','Cette Semaine'),
+          'weekend'    => t('This Weekend','Ce week-end'),
+          'this_week'  => t('Next 7 Days','7 prochains jours'),
           'this_month' => t('This Month','Ce Mois-ci'),
         ]; foreach ($whens as $wv => $wl): ?>
           <a href="<?= eventsUrl(['when'=>$wv,'page'=>'']) ?>" class="ev-filter-link <?= $filterDate===$wv?'active':'' ?>">
@@ -279,7 +332,9 @@ $typeLabel = [
       <hr class="ev-filter-divider">
       <div class="ev-filter-group">
         <h4><?= t('Price','Prix') ?></h4>
-        <a href="<?= eventsUrl(['free'=>$filterFree?'':'1','page'=>'']) ?>" class="ev-filter-link <?= $filterFree?'active':'' ?>">
+        <a href="<?= eventsUrl(['featured'=>$filterFeat?'':'1','page'=>'']) ?>" class="ev-filter-link <?= $filterFeat?'active':'' ?>"><?= $filterFeat ? '☑' : '☐' ?> <?= t('Featured','En vedette') ?></a>
+        <a href="<?= eventsUrl(['paid'=>$filterPaid?'':'1','free'=>'','page'=>'']) ?>" class="ev-filter-link <?= $filterPaid?'active':'' ?>"><?= $filterPaid ? '☑' : '☐' ?> <?= t('Paid Only','Payants Seulement') ?></a>
+        <a href="<?= eventsUrl(['free'=>$filterFree?'':'1','paid'=>'','page'=>'']) ?>" class="ev-filter-link <?= $filterFree?'active':'' ?>">
           <?= $filterFree ? '☑' : '☐' ?> <?= t('Free Only','Gratuits Seulement') ?>
         </a>
       </div>
@@ -307,7 +362,7 @@ $typeLabel = [
       <!-- Meta row -->
       <div class="ev-meta-row">
         <span><?= $total ?> <?= t('events','événements') ?></span>
-        <?php if ($filterType || $filterLoc || $filterDate || $filterFree || $search): ?>
+        <?php if ($filterType || $filterLoc || $filterDate || $filterFree || $search || $filterCat || $filterCity || $filterFmt || $filterPaid || $filterFeat || $dFrom || $dTo): ?>
           <a href="<?= SITE_URL ?>/events" class="ev-clear">✕ <?= t('Clear filters','Effacer les filtres') ?></a>
         <?php endif; ?>
       </div>

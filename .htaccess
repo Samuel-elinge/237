@@ -99,6 +99,9 @@ RewriteRule ^offers/?$                  offers.php                   [L,QSA]
 RewriteRule ^offer/([a-z0-9-]+)/?$      offer.php?slug=$1            [L,QSA]
 RewriteRule ^events/?$                  events.php                   [L,QSA]
 RewriteRule ^event/([a-z0-9-]+)/?$      event.php?slug=$1            [L,QSA]
+RewriteRule ^my-events/?$               my-events.php                [L,QSA]
+RewriteRule ^event-edit/?$              event-edit.php               [L,QSA]
+RewriteRule ^event-organiser/?$         event-organiser.php          [L,QSA]
 
 # Analytics & announcements
 RewriteRule ^card-analytics/?$          card-analytics.php           [L,QSA]
@@ -229,6 +232,7 @@ RewriteRule ^admin/quality-monitoring/?$   admin/quality-monitoring.php   [L,QSA
 RewriteRule ^admin/strategic-partners/?$   admin/strategic-partners.php   [L,QSA]
 RewriteRule ^admin/offers/?$               admin/offers.php               [L,QSA]
 RewriteRule ^admin/events/?$               admin/events.php               [L,QSA]
+RewriteRule ^admin/event-categories/?$     admin/event-categories.php     [L,QSA]
 RewriteRule ^suggest-business/?$         suggest-business.php         [L,QSA]
 RewriteRule ^partner-request/?$          partner-request.php          [L,QSA]
 
