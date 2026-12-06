@@ -152,6 +152,36 @@
 
 </footer>
 
+<?php
+// Google Analytics 4 (measurement ID G-G6R3FVM5SS) — loads only after the visitor accepts analytics cookies.
+$__ga4 = 'G-G6R3FVM5SS';
+$__consent = $_COOKIE['analytics_consent'] ?? '';
+?>
+<?php if ($__consent === '1'): ?>
+<script async src="https://www.googletagmanager.com/gtag/js?id=<?= $__ga4 ?>"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','<?= $__ga4 ?>');</script>
+<?php endif; ?>
+<?php if ($__consent !== '1' && $__consent !== '0'): ?>
+<div id="cookie-banner" role="dialog" aria-label="<?= t('Cookie choices','Choix des cookies') ?>" style="position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#0f1f16;color:#e8efe9;border-top:1px solid rgba(255,255,255,.12);padding:14px 16px;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;font-size:14px;">
+  <span style="max-width:640px;"><?= t('We use analytics cookies to understand how 237Biz is used. They are off unless you accept.','Nous utilisons des cookies analytiques pour comprendre l\'usage de 237Biz. Ils sont désactivés sauf si vous acceptez.') ?> <a href="<?= SITE_URL ?>/privacy-policy" style="color:#7ddba0;"><?= t('Privacy Policy','Politique de Confidentialité') ?></a></span>
+  <span style="display:flex;gap:8px;">
+    <button type="button" id="cookie-decline" style="padding:8px 16px;border-radius:8px;border:1px solid rgba(255,255,255,.3);background:transparent;color:inherit;cursor:pointer;"><?= t('Decline','Refuser') ?></button>
+    <button type="button" id="cookie-accept" style="padding:8px 16px;border-radius:8px;border:0;background:#00a86b;color:#fff;font-weight:600;cursor:pointer;"><?= t('Accept','Accepter') ?></button>
+  </span>
+</div>
+<script>
+(function(){
+  var b=document.getElementById('cookie-banner');
+  function set(v){document.cookie='analytics_consent='+v+'; max-age=31536000; path=/; SameSite=Lax; Secure';b.remove();}
+  document.getElementById('cookie-decline').onclick=function(){set('0');};
+  document.getElementById('cookie-accept').onclick=function(){
+    set('1');
+    var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id=<?= $__ga4 ?>';document.head.appendChild(s);
+    window.dataLayer=window.dataLayer||[];window.gtag=function(){dataLayer.push(arguments);};gtag('js',new Date());gtag('config','<?= $__ga4 ?>');
+  };
+})();
+</script>
+<?php endif; ?>
 <script src="<?= SITE_URL ?>/assets/js/main.js"></script>
 <?= $extraScripts ?? '' ?>
 </body>
