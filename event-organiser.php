@@ -82,6 +82,7 @@ require_once __DIR__ . '/includes/header.php';
 .eo-err{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);color:#fca5a5;border-radius:8px;padding:.6rem .9rem;margin-bottom:1rem;font-size:.85rem}
 .eo-btn{background:#00a878;color:#fff;border:0;border-radius:8px;padding:.7rem 1.4rem;font-weight:800;cursor:pointer;margin-top:1.2rem}
 .eo-hide{display:none}
+select option,select optgroup{background:#0c1f17;color:#e8f5ee}
 </style>
 <div class="eo-wrap">
   <h1><?= t('Event organiser profile', 'Profil d\'organisateur d\'événements') ?></h1>

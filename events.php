@@ -257,6 +257,7 @@ $typeLabel = [
   text-decoration:none;
 }
 .ev-host-btn:hover { background:#00c48f; }
+select option,select optgroup{background:#0c1f17;color:#e8f5ee}
 </style>
 
 <!-- Hero -->

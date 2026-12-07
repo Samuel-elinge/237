@@ -267,6 +267,7 @@ table.ae-table { width:100%; border-collapse:collapse; font-size:0.82rem; }
 }
 .ae-pages a:hover { border-color:rgba(0,168,120,0.35); color:#e8f5ee; }
 .ae-pages .cur    { background:#00A878; color:#fff; border-color:#00A878; }
+select option,select optgroup{background:#0c1f17;color:#e8f5ee}
 </style>
 
 <div class="ae-wrap">

@@ -328,6 +328,7 @@ $statusColour = [
   background:none; border:none; color:#5a8878; font-size:1.3rem; cursor:pointer; }
 .ep-modal h3 { font-family:'Fraunces',serif; font-weight:800; color:#e8f5ee;
   font-size:1rem; margin-bottom:1rem; }
+select option,select optgroup{background:#0c1f17;color:#e8f5ee}
 </style>
 
 <div class="ep-wrap">

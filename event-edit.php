@@ -108,6 +108,7 @@ $fmt = $ev['event_format'] ?? 'physical';
 .ee-btn.danger{background:transparent;border:1px solid rgba(239,68,68,.5);color:#ef4444}
 .ee-hide{display:none}.ee-poster{max-width:220px;border-radius:8px;margin-top:.5rem;display:block}
 .ee-hint{color:#8db8a8;font-size:.78rem;margin-top:.25rem}
+select option,select optgroup{background:#0c1f17;color:#e8f5ee}
 </style>
 <div class="ee-wrap">
   <h1><?= $id ? t('Edit event','Modifier l\'événement') : t('Create an event','Créer un événement') ?></h1>

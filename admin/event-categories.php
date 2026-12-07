@@ -54,6 +54,7 @@ require_once __DIR__ . '/../includes/header.php';
 .ec-btn.alt{background:rgba(255,255,255,.08);color:#c9e6da}
 .ec-meta{color:#8db8a8;font-size:.78rem;margin:.1rem 0 .6rem}
 @media(max-width:640px){.ec-row{grid-template-columns:1fr 1fr}}
+select option,select optgroup{background:#0c1f17;color:#e8f5ee}
 </style>
 <div class="ec-wrap">
   <p class="ec-meta"><a href="<?= SITE_URL ?>/admin/events" style="color:#00a878">← <?= t('Events moderation','Modération des événements') ?></a></p>
